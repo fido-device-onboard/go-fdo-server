@@ -55,12 +55,12 @@ EOF
 }
 
 configure_service_owner() {
-  cat >"${owner_config_file}" <<EOF
+  tee "${owner_config_file}" <<EOF
 log:
-  level: "debug"
+  level: "${owner_log_level}"
 db:
-  type: "sqlite"
-  dsn: "file:${base_dir}/owner.db"
+  type: "${owner_database_type}"
+  dsn: "${owner_database_dsn}"
 http:
   ip: "${owner_dns}"
   port: ${owner_port}
