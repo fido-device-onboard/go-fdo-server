@@ -6,6 +6,9 @@ on:
 
 name: Build
 
+permissions:
+  contents: read
+
 jobs:
   test-build:
     name: Run the full build via the Makefile
