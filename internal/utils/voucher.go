@@ -47,11 +47,11 @@ func VerifyVoucherOwnership(ov *fdo.Voucher, ownerPKeys []crypto.PublicKey) erro
 // roots. The current behavior intentionally skips this check when no trusted
 // CAs are configured, to support open import workflows.
 func VerifyOwnershipVoucher(ov *fdo.Voucher, certPool *x509.CertPool) error {
-	const FDOProtocolVersion uint16 = 101 // FDO spec v1.1
-
-	// Header Field Validation
-	if ov.Version != FDOProtocolVersion {
-		return fmt.Errorf("unsupported protocol version: %d (expected %d)", ov.Version, FDOProtocolVersion)
+	// Header Field Validation: vouchers are created by DI with the protocol
+	// version the device used, 101 (FDO 1.1) or 200 (FDO 2.0).
+	if !protocol.Version(ov.Version).IsValid() {
+		return fmt.Errorf("unsupported protocol version: %d (expected %d or %d)",
+			ov.Version, protocol.Version101, protocol.Version200)
 	}
 	if ov.Version != ov.Header.Val.Version {
 		return fmt.Errorf("protocol version mismatch: voucher version=%d, header version=%d",
