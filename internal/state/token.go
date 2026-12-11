@@ -16,6 +16,8 @@ import (
 // Compile-time check for interface implementation correctness
 var _ interface {
 	protocol.TokenService
+	protocol.TokenVersionService
+	protocol.TokenProtocolService
 } = (*TokenService)(nil)
 
 // TokenService implementation
@@ -29,6 +31,7 @@ type tokenKey struct{}
 type Session struct {
 	ID        []byte    `gorm:"primaryKey"`
 	Protocol  int       `gorm:"type:integer;not null"`
+	Version   *int      `gorm:"type:integer"`
 	CreatedAt time.Time `gorm:"autoCreateTime:milli;not null;index:idx_sessions_created_at"`
 }
 
@@ -133,6 +136,58 @@ func (s TokenService) getSessionID(ctx context.Context) ([]byte, error) {
 	}
 
 	return sessionID, nil
+}
+
+// SetTokenVersion records the FDO protocol version (101 or 200) the current
+// session was started with. go-fdo's HTTP handler then rejects any later
+// message of the session sent under a different version.
+func (s TokenService) SetTokenVersion(ctx context.Context, version protocol.Version) error {
+	sessionID, err := s.getSessionID(ctx)
+	if err != nil {
+		return err
+	}
+	v := int(version)
+	return s.DB.WithContext(ctx).Model(&Session{}).Where("id = ?", sessionID).Update("version", &v).Error
+}
+
+// TokenVersion returns the FDO protocol version recorded for the current
+// session. Sessions without one were started by a server that predates FDO
+// 2.0 support, so they are FDO 1.01 sessions.
+func (s TokenService) TokenVersion(ctx context.Context) (protocol.Version, error) {
+	session, err := s.getSession(ctx)
+	if err != nil {
+		return 0, err
+	}
+	if session.Version == nil {
+		return protocol.Version101, nil
+	}
+	return protocol.Version(*session.Version), nil //#nosec G115 -- only values written by SetTokenVersion
+}
+
+// TokenProtocol returns the protocol (DI, TO0, TO1, TO2) the current session
+// was started for, so go-fdo's HTTP handler can reject messages of another
+// protocol sent with the session's token.
+func (s TokenService) TokenProtocol(ctx context.Context) (protocol.Protocol, error) {
+	session, err := s.getSession(ctx)
+	if err != nil {
+		return 0, err
+	}
+	return protocol.Protocol(session.Protocol), nil //#nosec G115 -- only values written by NewToken
+}
+
+func (s TokenService) getSession(ctx context.Context) (*Session, error) {
+	sessionID, err := s.getSessionID(ctx)
+	if err != nil {
+		return nil, err
+	}
+	var session Session
+	if err := s.DB.WithContext(ctx).Where("id = ?", sessionID).First(&session).Error; err != nil {
+		if err == gorm.ErrRecordNotFound {
+			return nil, fdo.ErrInvalidSession
+		}
+		return nil, err
+	}
+	return &session, nil
 }
 
 // CleanupExpiredSessions deletes all sessions older than the specified max age
