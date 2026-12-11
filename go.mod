@@ -66,3 +66,5 @@ require (
 tool github.com/oapi-codegen/oapi-codegen/v2/cmd/oapi-codegen
 
 replace github.com/fido-device-onboard/go-fdo => github.com/runcom/go-fdo v0.0.0-20261130165744-879b6e9b663a
+
+replace github.com/fido-device-onboard/go-fdo/fsim => github.com/runcom/go-fdo/fsim v0.0.0-20261130165744-879b6e9b663a
