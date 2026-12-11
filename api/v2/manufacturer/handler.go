@@ -116,7 +116,7 @@ func (m *Manufacturer) Handler() http.Handler {
 		Tokens:      m.State.Token,
 		DIResponder: diServer,
 	}
-	manufacturerServeMux.Handle("POST /fdo/101/msg/{msg}", fdoHandler)
+	manufacturerServeMux.Handle("POST /fdo/{fdoVer}/msg/{msg}", fdoHandler)
 
 	// Register health handler
 	healthServer := health.NewServer(m.State.Health)

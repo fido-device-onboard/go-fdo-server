@@ -185,7 +185,7 @@ func (r *Rendezvous) Handler() http.Handler {
 			RVBlobs: r.State.RVBlob,
 		},
 	}
-	rendezvousServeMux.Handle("POST /fdo/101/msg/{msg}", fdoHandler)
+	rendezvousServeMux.Handle("POST /fdo/{fdoVer}/msg/{msg}", fdoHandler)
 
 	// Wire Health Handler
 	healthServer := health.NewServer(r.State.Health)
