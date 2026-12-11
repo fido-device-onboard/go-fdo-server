@@ -45,6 +45,7 @@ type TO2Session struct {
 	RvInfo         []byte
 	ProveDevice    []byte
 	SetupDevice    []byte
+	HelloAckHash   []byte
 	MTU            *int `gorm:"type:integer"`
 	Devmod         []byte
 	Modules        []byte
@@ -388,6 +389,50 @@ func (s *TO2SessionState) SetupDeviceNonce(ctx context.Context) (protocol.Nonce,
 	var nonce protocol.Nonce
 	copy(nonce[:], to2Session.SetupDevice)
 	return nonce, nil
+}
+
+// SetHelloDeviceAckHash stores the hash of the TO2.HelloDeviceAck20 sent to
+// the Device (FDO 2.0), checked against TO2.ProveDevice20.hashPrev2.
+func (s *TO2SessionState) SetHelloDeviceAckHash(ctx context.Context, hash protocol.Hash) error {
+	sessionID, err := s.Token.getSessionID(ctx)
+	if err != nil {
+		return err
+	}
+
+	hashBytes, err := cbor.Marshal(hash)
+	if err != nil {
+		return fmt.Errorf("error marshaling TO2.HelloDeviceAck20 hash: %w", err)
+	}
+
+	return checkTO2SessionUpdate(s.DB.WithContext(ctx).Model(&TO2Session{}).Where("session = ?", sessionID).
+		Update("hello_ack_hash", hashBytes))
+}
+
+// HelloDeviceAckHash returns the hash of the TO2.HelloDeviceAck20 sent to the
+// Device (FDO 2.0).
+func (s *TO2SessionState) HelloDeviceAckHash(ctx context.Context) (protocol.Hash, error) {
+	sessionID, err := s.Token.getSessionID(ctx)
+	if err != nil {
+		return protocol.Hash{}, err
+	}
+
+	var to2Session TO2Session
+	if err := s.DB.WithContext(ctx).Where("session = ?", sessionID).First(&to2Session).Error; err != nil {
+		if err == gorm.ErrRecordNotFound {
+			return protocol.Hash{}, fdo.ErrNotFound
+		}
+		return protocol.Hash{}, err
+	}
+
+	if to2Session.HelloAckHash == nil {
+		return protocol.Hash{}, fdo.ErrNotFound
+	}
+
+	var hash protocol.Hash
+	if err := cbor.Unmarshal(to2Session.HelloAckHash, &hash); err != nil {
+		return protocol.Hash{}, fmt.Errorf("error unmarshaling TO2.HelloDeviceAck20 hash: %w", err)
+	}
+	return hash, nil
 }
 
 // SetMTU sets the max service info size the device may receive
