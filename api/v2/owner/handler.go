@@ -100,7 +100,7 @@ func (o *Owner) Handler() http.Handler {
 		Tokens:       o.State.Token,
 		TO2Responder: to2Server,
 	}
-	ownerServeMux.Handle("POST /fdo/101/msg/{msg}", fdoHandler)
+	ownerServeMux.Handle("POST /fdo/{fdoVer}/msg/{msg}", fdoHandler)
 
 	// Wire Health API
 	healthServer := v2health.NewServer(o.State.Health)
