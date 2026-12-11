@@ -12,6 +12,7 @@ import (
 
 	"github.com/fido-device-onboard/go-fdo"
 	"github.com/fido-device-onboard/go-fdo-server/internal/tls"
+	fdohttp "github.com/fido-device-onboard/go-fdo/http"
 	"github.com/fido-device-onboard/go-fdo/protocol"
 )
 
@@ -28,10 +29,43 @@ type rvto2AddrState interface {
 // Allow test-time injection of dependencies.
 var (
 	newTO0Client = func(vouchers fdo.OwnerVoucherPersistentState, keys fdo.OwnerKeyPersistentState, defaultTTL uint32) to0Client {
-		return &fdo.TO0Client{Vouchers: vouchers, OwnerKeys: keys, TTL: defaultTTL}
+		return &voucherVersionTO0Client{vouchers: vouchers, keys: keys, ttl: defaultTTL}
 	}
 	makeTransport = tls.TlsTransport
 )
+
+// voucherVersionTO0Client runs TO0 with the protocol version of the device's
+// ownership voucher: 101 for FDO 1.1 devices and 200 for FDO 2.0 devices.
+// The version matters beyond the URL: FDO 2.0 signs to1d with a domain
+// separation tag (external_aad) and FDO 1.01 does not, so a blob registered
+// with the other version would fail the device's to1d check in TO2.
+type voucherVersionTO0Client struct {
+	vouchers fdo.OwnerVoucherPersistentState
+	keys     fdo.OwnerKeyPersistentState
+	ttl      uint32
+}
+
+func (c *voucherVersionTO0Client) RegisterBlob(ctx context.Context, transport fdo.Transport, guid protocol.GUID, to2Addrs []protocol.RvTO2Addr) (uint32, error) {
+	ov, err := c.vouchers.Voucher(ctx, guid)
+	if err != nil {
+		return 0, fmt.Errorf("error looking up voucher for guid='%s': %w", guid, err)
+	}
+	version := protocol.Version(ov.Version)
+	if !version.IsValid() {
+		return 0, fmt.Errorf("unsupported voucher protocol version %d for guid='%s'", ov.Version, guid)
+	}
+	t, ok := transport.(*fdohttp.Transport)
+	if !ok {
+		return 0, fmt.Errorf("unsupported TO0 transport %T", transport)
+	}
+	t.FdoVersion = version
+	return (&fdo.TO0Client{
+		Vouchers:  c.vouchers,
+		OwnerKeys: c.keys,
+		TTL:       c.ttl,
+		Version:   version,
+	}).RegisterBlob(ctx, t, guid, to2Addrs)
+}
 
 func RegisterRvBlob(ctx context.Context, rvInfo [][]protocol.RvInstruction, to0Guid string, voucherState fdo.OwnerVoucherPersistentState, keyState fdo.OwnerKeyPersistentState, rvto2addrState rvto2AddrState, insecureTLS bool, defaultTTL uint32) (uint32, error) { // Parse to0-guid flag
 	guidBytes, err := hex.DecodeString(to0Guid)
